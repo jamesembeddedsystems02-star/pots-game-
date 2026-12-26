@@ -17,7 +17,8 @@ import android.view.WindowInsets;
 
 /** Draws the game and turns touches into moves. All rules live in {@link Game}. */
 public final class GameView extends View {
-    private static final int CLEAR_MS = 220, RESTART_DELAY_MS = 600;
+    private static final int CLEAR_MS = 220, RESTART_DELAY_MS = 600, POPUP_MS = 700;
+    private static final String[] MENU = {"RESUME", "SOUND", "NEW GAME"};
     private static final int BG = 0xFF14161C, WELL = 0xFF1E222B, WELL_ALT = 0xFF232833,
             INK = 0xFFF2F2F2, DIM = 0xFF8B93A3, GOLD_INK = 0xFFFFCB3D;
 
@@ -28,12 +29,13 @@ public final class GameView extends View {
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
     private final SharedPreferences prefs;
+    private final Sfx sfx = new Sfx();
 
     private Game game;
-    private int best, bestAtStart, lastChain;
+    private int best, bestAtStart, lastChain, lastPieces, popupChain;
     private int insetL, insetT, insetR, insetB;
     private float cell, boardX, boardY, hudY, hudH;
-    private long lastFrame, fallAcc, clearAcc, overAt;
+    private long lastFrame, fallAcc, clearAcc, overAt, popupUntil;
     private boolean paused;
 
     private float anchorX, anchorY, downY;
@@ -50,20 +52,37 @@ public final class GameView extends View {
         text.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         prefs = context.getSharedPreferences("blockfall", Context.MODE_PRIVATE);
         best = prefs.getInt("best", 0);
-        newGame();
+        sfx.on = prefs.getBoolean("sound", true);
+        Game saved = Game.restore(prefs.getString("game", null), System.nanoTime());
+        start(saved != null ? saved : new Game(System.nanoTime()));
+        paused = saved != null; // a game from last time waits for RESUME
     }
 
-    public void setPaused(boolean value) {
-        paused = value;
-        lastFrame = SystemClock.uptimeMillis();
+    /** The app is going to the background: pause, and keep the game for next time. */
+    public void leave() {
+        while (game.clearing) game.finishClear();
+        sync();
+        if (game.over) {
+            prefs.edit().remove("game").apply();
+        } else {
+            paused = true;
+            prefs.edit().putString("game", game.save()).apply();
+        }
         invalidate();
     }
 
-    private void newGame() {
-        game = new Game(System.nanoTime());
+    public void release() {
+        sfx.release();
+    }
+
+    private void start(Game g) {
+        game = g;
         bestAtStart = best;
-        fallAcc = clearAcc = overAt = 0;
+        fallAcc = clearAcc = overAt = popupUntil = 0;
         lastChain = 0;
+        lastPieces = g.pieces;
+        paused = false;
+        lastFrame = SystemClock.uptimeMillis();
         invalidate();
     }
 
@@ -121,6 +140,8 @@ public final class GameView extends View {
         drawBoard(c);
         drawHud(c);
         if (game.over) drawGameOver(c);
+        else if (paused) drawMenu(c);
+        else if (now < popupUntil) drawPopup(c);
         else if (game.pieces <= 2) drawHint(c);
 
         if (!paused && !game.over) postInvalidateOnAnimation();
@@ -145,15 +166,31 @@ public final class GameView extends View {
         }
     }
 
-    /** Call after anything that may have changed the game: buzz on a break, keep the best score. */
+    /** Call after anything that may have changed the game: sounds, buzz, pop-up, best score. */
     private void sync() {
-        if (game.clearing && game.chain != lastChain) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        if (game.clearing && game.chain != lastChain) {
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            sfx.play(game.bombBreaking() ? Tones.BOMB
+                    : Tones.CLEAR + Math.min(game.chain, Tones.CLEAR_STEPS) - 1);
+            if (game.chain >= 2) {
+                popupChain = game.chain;
+                popupUntil = SystemClock.uptimeMillis() + POPUP_MS;
+            }
+        } else if (game.over && overAt == 0) {
+            sfx.play(Tones.OVER);
+        } else if (game.pieces != lastPieces && lastChain == 0) {
+            sfx.play(Tones.LAND); // a pair landed and nothing broke
+        }
+        lastPieces = game.pieces;
         lastChain = game.clearing ? game.chain : 0;
         if (game.score > best) {
             best = game.score;
             prefs.edit().putInt("best", best).apply();
         }
-        if (game.over && overAt == 0) overAt = SystemClock.uptimeMillis();
+        if (game.over && overAt == 0) {
+            overAt = SystemClock.uptimeMillis();
+            prefs.edit().remove("game").apply(); // a finished game must not come back on the next launch
+        }
         invalidate();
     }
 
@@ -208,6 +245,43 @@ public final class GameView extends View {
         float t = hudH * 0.38f, nx = boardX + 3 * col, ny = valueY - t * 0.9f;
         tile(c, game.nextA, nx, ny, t);
         tile(c, game.nextB, nx + t * 1.1f, ny, t);
+
+        // Pause sign in the corner. Tapping anywhere on this top strip pauses.
+        float bar = labelSize * 0.28f, right = boardX + 4 * col, top = labelY - labelSize * 0.75f;
+        fill.setColor(DIM);
+        c.drawRect(right - bar * 3, top, right - bar * 2, labelY, fill);
+        c.drawRect(right - bar, top, right, labelY, fill);
+    }
+
+    private void drawPopup(Canvas c) {
+        text.setTextAlign(Paint.Align.CENTER);
+        say(c, "CHAIN x" + popupChain, boardX + cell * Game.COLS / 2f, boardY + cell * 3f, cell * 0.75f, GOLD_INK);
+    }
+
+    private void drawMenu(Canvas c) {
+        float w = cell * Game.COLS, mid = boardX + w / 2f;
+        fill.setColor(0xC8000000);
+        c.drawRect(boardX, boardY, boardX + w, boardY + cell * Game.ROWS, fill);
+        text.setTextAlign(Paint.Align.CENTER);
+        say(c, "PAUSED", mid, boardY + cell * 3f, cell * 0.8f, INK);
+        for (int i = 0; i < MENU.length; i++) {
+            float top = menuTop(i);
+            fill.setColor(WELL_ALT);
+            c.drawRect(boardX + cell, top, boardX + w - cell, top + cell * 1.1f, fill);
+            String label = i == 1 ? (sfx.on ? "SOUND ON" : "SOUND OFF") : MENU[i];
+            say(c, label, mid, top + cell * 0.72f, cell * 0.45f, i == 0 ? GOLD_INK : INK);
+        }
+    }
+
+    private float menuTop(int i) {
+        return boardY + cell * (4.4f + i * 1.5f);
+    }
+
+    /** Which menu button is at this point, or -1. */
+    private int menuAt(float x, float y) {
+        if (x < boardX + cell || x > boardX + cell * (Game.COLS - 1)) return -1;
+        for (int i = 0; i < MENU.length; i++) if (y >= menuTop(i) && y <= menuTop(i) + cell * 1.1f) return i;
+        return -1;
     }
 
     private void drawHint(Canvas c) {
@@ -253,8 +327,30 @@ public final class GameView extends View {
                 gestureDone = false;
                 if (game.over) {
                     // A short wait, so a tap meant for the last move does not restart by accident.
-                    if (SystemClock.uptimeMillis() - overAt > RESTART_DELAY_MS) newGame();
+                    if (SystemClock.uptimeMillis() - overAt > RESTART_DELAY_MS) start(new Game(System.nanoTime()));
                     gestureDone = true;
+                    return true;
+                }
+                if (paused) {
+                    int button = menuAt(e.getX(), e.getY());
+                    if (button == 0) {
+                        paused = false;
+                        lastFrame = SystemClock.uptimeMillis();
+                    } else if (button == 1) {
+                        sfx.on = !sfx.on;
+                        prefs.edit().putBoolean("sound", sfx.on).apply();
+                        sfx.play(Tones.TURN);
+                    } else if (button == 2) {
+                        start(new Game(System.nanoTime()));
+                    }
+                    gestureDone = true;
+                    invalidate();
+                    return true;
+                }
+                if (e.getY() < boardY) { // the top strip
+                    paused = true;
+                    gestureDone = true;
+                    invalidate();
                     return true;
                 }
                 anchorX = e.getX();
@@ -267,7 +363,7 @@ public final class GameView extends View {
                 if (gestureDone || step <= 0) return true;
                 while (Math.abs(e.getX() - anchorX) >= step) {
                     int dir = e.getX() > anchorX ? 1 : -1;
-                    game.move(dir);
+                    if (game.move(dir)) sfx.play(Tones.MOVE);
                     anchorX += dir * step;
                     dragged = true;
                 }
@@ -283,7 +379,9 @@ public final class GameView extends View {
             case MotionEvent.ACTION_UP:
                 if (gestureDone) return true;
                 long held = e.getEventTime() - downTime;
-                if (!dragged && held < 300) game.rotate();
+                if (!dragged && held < 300) {
+                    if (game.rotate()) sfx.play(Tones.TURN);
+                }
                 else if (e.getY() - downY > cell * 2.5f && held < 250) game.hardDrop();
                 sync();
                 return true;

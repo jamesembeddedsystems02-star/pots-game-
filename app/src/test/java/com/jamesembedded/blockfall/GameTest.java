@@ -193,4 +193,46 @@ public class GameTest {
             assertTrue("game should end", g.over);
         }
     }
+
+    @Test
+    public void aSavedGameComesBackTheSame() {
+        Game g = new Game(3);
+        for (int i = 0; i < 40 && !g.over; i++) {
+            g.move(i % 3 - 1);
+            if (i % 2 == 0) g.rotate();
+            g.hardDrop();
+            finish(g);
+        }
+        assertFalse(g.over);
+        g.stepDown();
+        Game back = Game.restore(g.save(), 99);
+        assertTrue(back != null);
+        assertEquals(g.save(), back.save());
+        assertEquals(g.score, back.score);
+        assertFalse(back.over || back.clearing);
+    }
+
+    @Test
+    public void brokenSavesAreRejected() {
+        String good = new Game(3).save();
+        assertTrue(Game.restore(null, 1) == null);
+        assertTrue(Game.restore("", 1) == null);
+        assertTrue(Game.restore(good + "0,", 1) == null);
+        assertTrue(Game.restore(good.replaceFirst("^0,", "x,"), 1) == null);
+        // A block where the falling pair should be.
+        String[] parts = good.split(",");
+        parts[11 + 1 * COLS + 3] = "1";
+        assertTrue(Game.restore(String.join(",", parts) + ",", 1) == null);
+    }
+
+    @Test
+    public void soundsAreShortAndNotSilent() {
+        for (int id = 0; id < Tones.COUNT; id++) {
+            short[] s = Tones.make(id);
+            assertTrue(s.length > 100 && s.length < Tones.RATE);
+            int peak = 0;
+            for (short v : s) peak = Math.max(peak, Math.abs(v));
+            assertTrue(peak > 3000);
+        }
+    }
 }

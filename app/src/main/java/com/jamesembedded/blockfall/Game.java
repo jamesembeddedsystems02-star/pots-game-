@@ -97,6 +97,56 @@ public final class Game {
         afterSettle();
     }
 
+    /** True while a bomb is among the blocks that are breaking. */
+    public boolean bombBreaking() {
+        for (int y = 0; y < ROWS; y++)
+            for (int x = 0; x < COLS; x++) if (marked[y][x] && grid[y][x] == BOMB) return true;
+        return false;
+    }
+
+    /** The game as one line of text. Only meaningful between moves (not while blocks are breaking). */
+    public String save() {
+        StringBuilder s = new StringBuilder();
+        int[] head = {score, level, blocksCleared, pieces, px, py, orient, kindA, kindB, nextA, nextB};
+        for (int v : head) s.append(v).append(',');
+        for (int[] row : grid) for (int k : row) s.append(k).append(',');
+        return s.toString();
+    }
+
+    /** Rebuilds a saved game. Returns null if the text is not a game that can continue. */
+    public static Game restore(String saved, long seed) {
+        if (saved == null) return null;
+        String[] parts = saved.split(",");
+        if (parts.length != 11 + ROWS * COLS) return null;
+        int[] v = new int[parts.length];
+        try {
+            for (int i = 0; i < v.length; i++) v[i] = Integer.parseInt(parts[i]);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        Game g = new Game(seed);
+        for (int i = 0; i < ROWS * COLS; i++) {
+            int k = v[11 + i];
+            if (k < EMPTY || k >= KINDS) return null;
+            g.grid[i / COLS][i % COLS] = k;
+        }
+        for (int i = 7; i <= 10; i++) if (v[i] <= EMPTY || v[i] >= KINDS) return null;
+        if (v[0] < 0 || v[1] < 1 || v[2] < 0 || v[3] < 1 || v[6] < 0 || v[6] > 3) return null;
+        if (!g.fits(v[4], v[5], v[6])) return null;
+        g.score = v[0];
+        g.level = v[1];
+        g.blocksCleared = v[2];
+        g.pieces = v[3];
+        g.px = v[4];
+        g.py = v[5];
+        g.orient = v[6];
+        g.kindA = v[7];
+        g.kindB = v[8];
+        g.nextA = v[9];
+        g.nextB = v[10];
+        return g;
+    }
+
     /** Where the two blocks would come to rest: {ax, ay, bx, by}. */
     public int[] landing() {
         int sx = sx(), sy = sy();

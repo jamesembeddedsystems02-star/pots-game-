@@ -20,6 +20,7 @@ Pairs of blocks fall into a well seven blocks wide.
 | Tap | Turns the pair |
 | Drag down | Lowers the pair |
 | Swipe down fast | Drops the pair |
+| Tap the top strip (score area) | Pauses. The menu has resume, sound on or off, and new game. |
 
 Three or more touching blocks of the same kind break. When blocks fall into a new group and break again, that chain scores double, then triple, and so on.
 
@@ -32,6 +33,8 @@ Three or more touching blocks of the same kind break. When blocks fall into a ne
 
 The level goes up every 25 blocks broken, and the blocks fall faster. The game ends when the pile reaches the top of the middle column.
 
+Leaving the app pauses the game and saves it. It is waiting, paused, the next time you open the app. The best score is kept too.
+
 ## Code
 
 | File | What is in it |
@@ -39,6 +42,7 @@ The level goes up every 25 blocks broken, and the blocks fall faster. The game e
 | `app/src/main/java/.../Game.java` | The rules. Plain Java, no Android. |
 | `app/src/main/java/.../Textures.java` | The block art, drawn in code. All of it is original. |
 | `app/src/main/java/.../GameView.java` | Drawing and touch. |
+| `app/src/main/java/.../Tones.java` | The sound effects, made in code. No audio files. |
 | `app/src/test/java/.../GameTest.java` | Tests for the rules. |
 
 ## Build

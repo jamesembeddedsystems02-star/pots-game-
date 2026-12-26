@@ -16,12 +16,12 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        view.setPaused(true);
+        view.leave();
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        view.setPaused(false);
+    protected void onDestroy() {
+        view.release();
+        super.onDestroy();
     }
 }
