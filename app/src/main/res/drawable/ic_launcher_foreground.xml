@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Four blocks in a square: dirt, leaf, ice, sand. Each has a lighter top-left and darker bottom-right edge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#8A5A32" android:pathData="M31,31h22v22h-22z" />
+    <path android:fillColor="#B07A4C" android:pathData="M31,31h22v3h-19v19h-3z" />
+    <path android:fillColor="#5C3A1D" android:pathData="M50,34h3v19h-19v-3h16z" />
+
+    <path android:fillColor="#3E9B3A" android:pathData="M55,31h22v22h-22z" />
+    <path android:fillColor="#74CE5E" android:pathData="M55,31h22v3h-19v19h-3z" />
+    <path android:fillColor="#1F5E22" android:pathData="M74,34h3v19h-19v-3h16z" />
+
+    <path android:fillColor="#63B8EC" android:pathData="M31,55h22v22h-22z" />
+    <path android:fillColor="#C4E9FF" android:pathData="M31,55h22v3h-19v19h-3z" />
+    <path android:fillColor="#2F7FB5" android:pathData="M50,58h3v19h-19v-3h16z" />
+
+    <path android:fillColor="#E6CB7A" android:pathData="M55,55h22v22h-22z" />
+    <path android:fillColor="#FFF0B8" android:pathData="M55,55h22v3h-19v19h-3z" />
+    <path android:fillColor="#B8963F" android:pathData="M74,58h3v19h-19v-3h16z" />
+</vector>
